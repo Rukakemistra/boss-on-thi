@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Phòng Xem Chiêu · 6 Class · 15 Hợp Kích · Boss & Creep</title>
+<style>
+  :root {
+    --gold: #f5cd70;
+    --gold-hi: #fff2be;
+    --ink: #fff8ea;
+    --muted: #cfc5b8;
+    --good: #5ee39a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; border: none; border-radius: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #14172b; color: var(--ink);
+    font-family: "Segoe UI", "Roboto", system-ui, sans-serif;
+    user-select: none;
+  }
+  #scene3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+  #impact-flash {
+    position: fixed; inset: 0; z-index: 16; pointer-events: none;
+    background: radial-gradient(circle at 50% 44%, rgba(255,255,255,0) 48%, rgba(255,232,148,0.42) 100%);
+    opacity: 0; transition: opacity 0.06s ease-out;
+  }
+  #letterbox-top, #letterbox-bot {
+    position: fixed; left: 0; right: 0; height: 7.5vh;
+    background: #06050a; z-index: 9; pointer-events: none;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #letterbox-top { top: 0; transform: translateY(-105%); }
+  #letterbox-bot { bottom: 0; transform: translateY(105%); }
+  body.cinema #letterbox-top, body.cinema #letterbox-bot { transform: translateY(0); }
+
+  #speed-lines {
+    position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
+    background: repeating-linear-gradient(-24deg, rgba(255,224,130,0) 0px, rgba(255,224,130,0) 34px, rgba(255,224,130,0.16) 36px, rgba(255,224,130,0) 40px);
+    mask-image: radial-gradient(circle at 50% 50%, transparent 30%, black 88%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 30%, black 88%);
+    transition: opacity 0.22s ease;
+  }
+  body.cinema.ult-lines #speed-lines { opacity: 1; animation: speedShift 0.32s linear infinite; }
+  @keyframes speedShift { from { background-position: 0 0; } to { background-position: 120px 60px; } }
+
+  #dmg-layer { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+  .dmg-pop {
+    position: absolute; transform: translate(-50%, -50%);
+    font-weight: 900; font-size: 40px; color: #fff6d2;
+    text-shadow: 0 4px 16px #000, 0 0 20px rgba(255,195,70,0.85);
+    animation: dmgFloat 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    white-space: nowrap;
+  }
+  .dmg-pop.skill { font-size: 48px; color: #96ecff; text-shadow: 0 4px 22px #000, 0 0 28px rgba(64,196,255,0.95); }
+  .dmg-pop.ult { font-size: 60px; color: #ffe37a; text-shadow: 0 5px 26px #000, 0 0 38px rgba(255,148,28,1); }
+  .dmg-pop.boss { font-size: 36px; color: #ff7373; text-shadow: 0 4px 16px #000; }
+  .dmg-pop.heal { font-size: 34px; color: #6ef7a9; text-shadow: 0 4px 16px #000; }
+  .dmg-pop.miss { font-size: 28px; color: #cfc6ba; }
+  @keyframes dmgFloat {
+    0% { opacity: 0; transform: translate(-50%, -15%) scale(0.42); }
+    16% { opacity: 1; transform: translate(-50%, -68%) scale(1.32); }
+    38% { opacity: 1; transform: translate(-50%, -84%) scale(1.0); }
+    100% { opacity: 0; transform: translate(-50%, -145%) scale(0.9); }
+  }
+
+  #loading-veil {
+    position: fixed; inset: 0; z-index: 90; background: #14172b;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    transition: opacity 0.25s;
+  }
+  #loading-veil.hide { opacity: 0; pointer-events: none; }
+  .load-title { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: var(--gold-hi); }
+  .load-track { width: 240px; height: 3px; background: rgba(255,255,255,0.14); }
+  .load-fill { width: 0%; height: 100%; background: var(--gold); }
+
+  /* Thanh trên: 1 thanh máu Boss luôn nổi rõ + nút tiện ích */
+  #top-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 12;
+    padding: 10px 18px 14px;
+    display: grid; grid-template-columns: 1fr minmax(220px, 420px) 1fr; align-items: center; gap: 12px;
+    pointer-events: none;
+  }
+  .top-left, .top-right { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+  .top-right { justify-content: flex-end; }
+  .top-btn {
+    background: rgba(12,12,24,0.68); color: var(--ink);
+    font-family: inherit; font-size: 13px; font-weight: 700;
+    padding: 6px 12px; cursor: pointer; text-decoration: none;
+    transition: background 0.14s, color 0.14s;
+  }
+  .top-btn:hover { background: rgba(245,205,112,0.28); color: var(--gold-hi); }
+
+  #boss-hud { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+  .boss-head { display: flex; justify-content: space-between; align-items: center; }
+  .boss-name { font-size: 16px; font-weight: 800; letter-spacing: 1px; color: var(--gold-hi); text-shadow: 0 2px 8px #000; }
+  .boss-hp-num { font-size: 13px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; text-shadow: 0 2px 6px #000; transition: transform 0.14s, color 0.14s; }
+  .boss-hp-num.hit { transform: scale(1.28); color: #ffe484; }
+  .boss-hp-num.heal { transform: scale(1.22); color: var(--good); }
+  .boss-hp-track { position: relative; width: 100%; height: 10px; background: rgba(255,255,255,0.16); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); overflow: hidden; }
+  .boss-hp-ghost { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(90deg, #ff7a45, #fff0a8); transition: width 0.55s ease 0.2s; }
+  .boss-hp-fill { position: relative; z-index: 2; height: 100%; width: 100%; background: linear-gradient(90deg, #42b4ff, #9be8ff); transition: width 0.12s ease-out; }
+
+  #banner {
+    position: fixed; left: 0; right: 0; top: 78%; transform: translateY(-50%);
+    padding: 12px 20px; text-align: center; z-index: 18; pointer-events: none;
+    background: linear-gradient(90deg, rgba(10,10,20,0) 0%, rgba(10,10,20,0.78) 25%, rgba(10,10,20,0.78) 75%, rgba(10,10,20,0) 100%);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #banner.show { opacity: 1; }
+  .bn-title { font-size: clamp(24px, 3.6vw, 42px); font-weight: 900; letter-spacing: 2px; color: var(--gold-hi); text-shadow: 0 4px 18px rgba(255,174,62,0.55); }
+  .bn-sub { font-size: 14px; color: #efe5d5; margin-top: 4px; }
+
+  /* Bảng chọn chiêu bên trái — tự ẩn mượt khi đang chiếu animation để coi trọn màn hình! */
+  #panel {
+    position: fixed; left: 0; top: 56px; bottom: 0; width: min(340px, 90vw);
+    z-index: 15; background: linear-gradient(90deg, rgba(11,11,22,0.92) 0%, rgba(11,11,22,0.78) 88%, rgba(11,11,22,0) 100%);
+    padding: 12px 18px 20px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+    overflow: hidden;
+  }
+  #panel.collapsed { transform: translateX(-105%); opacity: 0; pointer-events: none; }
+
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tab {
+    background: rgba(255,255,255,0.09); color: var(--muted);
+    font-family: inherit; font-size: 13px; font-weight: 800;
+    padding: 9px 4px; cursor: pointer;
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .tab.on { background: var(--gold); color: #1d1107; }
+
+  .scroll-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+  .scroll-body::-webkit-scrollbar { width: 4px; }
+  .scroll-body::-webkit-scrollbar-thumb { background: rgba(245,205,112,0.35); }
+
+  .sec-label { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--gold); text-transform: uppercase; margin-top: 6px; }
+  .hero-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .h-btn {
+    background: rgba(255,255,255,0.09); color: var(--muted);
+    font-family: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 4px; cursor: pointer;
+    border-bottom: 3px solid var(--c, var(--gold));
+  }
+  .h-btn.on { background: rgba(245,205,112,0.24); color: var(--gold-hi); }
+
+  .play-btn {
+    width: 100%; text-align: left;
+    background: linear-gradient(90deg, rgba(255,240,210,0.14), rgba(255,240,210,0.04));
+    color: var(--ink); font-family: inherit; padding: 10px 12px; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    border-left: 3px solid var(--c, var(--gold));
+    transition: background 0.14s, transform 0.1s;
+  }
+  .play-btn:hover { background: linear-gradient(90deg, rgba(245,205,112,0.3), rgba(245,205,112,0.08)); }
+  .play-btn:active { transform: scale(0.98); }
+  .play-main { font-size: 14px; font-weight: 800; }
+  .play-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .play-tag { font-size: 11px; font-weight: 800; color: var(--gold-hi); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<canvas id="scene3d"></canvas>
+<div id="speed-lines"></div>
+<div id="letterbox-top"></div>
+<div id="letterbox-bot"></div>
+<div id="impact-flash"></div>
+<div id="dmg-layer"></div>
+
+<div id="loading-veil">
+  <div class="load-title">PHÒNG XEM CHIÊU</div>
+  <div class="load-track"><div class="load-fill" id="load-fill"></div></div>
+</div>
+
+<div id="top-bar">
+  <div class="top-left">
+    <button class="top-btn" id="btn-toggle-panel">☰ Bảng chiêu</button>
+    <button class="top-btn" id="btn-auto-hide">Tự ẩn khi chiếu: BẬT</button>
+  </div>
+  <div id="boss-hud">
+    <div class="boss-head">
+      <span class="boss-name" id="boss-name">BĂNG LONG</span>
+      <span class="boss-hp-num" id="boss-hp-num">1600</span>
+    </div>
+    <div class="boss-hp-track">
+      <div class="boss-hp-ghost" id="boss-hp-ghost"></div>
+      <div class="boss-hp-fill" id="boss-hp-fill"></div>
+    </div>
+  </div>
+  <div class="top-right">
+    <button class="top-btn" id="btn-reset">Hồi sân</button>
+    <button class="top-btn" id="btn-mute">🔊</button>
+    <a class="top-btn" href="index.html">Về Game</a>
+  </div>
+</div>
+
+<div id="banner">
+  <div class="bn-title" id="bn-title"></div>
+  <div class="bn-sub" id="bn-sub"></div>
+</div>
+
+<div id="panel">
+  <div class="tabs">
+    <button class="tab on" data-tab="class">6 Class</button>
+    <button class="tab" data-tab="combo">15 Hợp Kích</button>
+    <button class="tab" data-tab="boss">Boss & Creep</button>
+  </div>
+  <div class="scroll-body" id="tab-body"></div>
+</div>
+
+<script src="cau-hoi.js" charset="utf-8"></script>
+<script src="nhan-vat.js" charset="utf-8"></script>
+<script src="hop-kich.js" charset="utf-8"></script>
+<script src="engine.js" charset="utf-8"></script>
+<script src="three-bundle.js" charset="utf-8"></script>
+<script src="tai-nguyen-goi.js" charset="utf-8"></script>
+<script src="pvfx-them.js" charset="utf-8"></script>
+<script src="tai-nguyen-phu.js" charset="utf-8"></script>
+<script src="hoat-anh-them.js" charset="utf-8"></script>
+<script src="nhac-giai-doan.js" charset="utf-8"></script>
+<script src="tai-nguyen-am-thanh.js" charset="utf-8"></script>
+<script src="tai-nguyen-vfx.js" charset="utf-8"></script>
+<script src="am-thanh.js" charset="utf-8"></script>
+<script src="san-khau.js" charset="utf-8"></script>
+<script src="boss-chieu.js" charset="utf-8"></script>
+<script>
+(function () {
+'use strict';
+
+const $ = id => document.getElementById(id);
+const FULL_CREEPS = () => [
+  { id: 'm1', loai: 'warrior', mau: 125, mauToiDa: 125 },
+  { id: 'm2', loai: 'mage', mau: 115, mauToiDa: 115 },
+  { id: 'm3', loai: 'mage', mau: 115, mauToiDa: 115 },
+  { id: 'm4', loai: 'warrior', mau: 125, mauToiDa: 125 }
+];
+
+let curTab = 'class';
+let curHeroId = window.NHAN_VAT[0].id;
+let autoHide = true;
+let reopenTimer = null;
+let bannerTimer = null;
+let bossHp = 1600, bossMax = 1600, bossHpFrom = 1600, bossHpTarget = 1600, bossPhase = 0;
+
+function setBossBar(val, popCls) {
+  bossHp = Math.max(0, Math.min(bossMax, Math.round(val)));
+  const pct = (bossHp / bossMax) * 100;
+  $('boss-hp-num').textContent = String(bossHp);
+  $('boss-hp-fill').style.width = pct + '%';
+  $('boss-hp-ghost').style.width = pct + '%';
+  if (popCls) {
+    $('boss-hp-num').classList.remove('hit', 'heal');
+    void $('boss-hp-num').offsetWidth;
+    $('boss-hp-num').classList.add(popCls);
+    setTimeout(() => $('boss-hp-num').classList.remove(popCls), 240);
+  }
+}
+
+function resetArena(hero1Id, hero2Id, phase) {
+  bossPhase = phase || 0;
+  const gd = window.BOSS_THONG_TIN.giaiDoan[bossPhase] || window.BOSS_THONG_TIN.giaiDoan[0];
+  $('boss-name').textContent = gd.ten.toUpperCase();
+  $('boss-hp-fill').style.background = gd.mauThanh;
+  bossHp = bossHpFrom = bossHpTarget = bossMax;
+  setBossBar(bossMax);
+
+  const p1 = window.NHAN_VAT.find(x => x.id === (hero1Id || curHeroId)) || window.NHAN_VAT[0];
+  const p2 = window.NHAN_VAT.find(x => x.id === (hero2Id || (p1.id === 'mage' ? 'knight' : 'mage'))) || window.NHAN_VAT[2];
+  window.SanKhau.cheDoChienDau([
+    { id: 'p1', ten: p1.ten, nhanVat: p1.id, mau: p1.mau, mauToiDa: p1.mau },
+    { id: 'p2', ten: p2.ten, nhanVat: p2.id, mau: p2.mau, mauToiDa: p2.mau }
+  ], bossPhase);
+  window.SanKhau.xoaHieuUng();
+  if (window.SanKhau._luatGiaiDoan) window.SanKhau._luatGiaiDoan.dongBo({ giaiDoan: 'thang', boss: { giaiDoan: 0 }, nguoiChoi: [] });
+  window.SanKhau.veDoiHinh();
+  window.SanKhau.dongBoQuaiNho(FULL_CREEPS(), true);
+  window.SanKhau.datMayQuayMacDinh();
+}
+
+function showBanner(title, sub, ms) {
+  if (bannerTimer) clearTimeout(bannerTimer);
+  $('bn-title').textContent = title || '';
+  $('bn-sub').textContent = sub || '';
+  $('banner').classList.add('show');
+  if (ms > 0) bannerTimer = setTimeout(() => $('banner').classList.remove('show'), ms);
+}
+
+function hidePanelDuring(durationMs) {
+  if (!autoHide) return;
+  if (reopenTimer) clearTimeout(reopenTimer);
+  $('panel').classList.add('collapsed');
+  reopenTimer = setTimeout(() => $('panel').classList.remove('collapsed'), durationMs);
+}
+
+function popDmg(x, y, text, kind) {
+  const div = document.createElement('div');
+  div.className = 'dmg-pop ' + (kind || '');
+  div.textContent = text;
+  div.style.left = Math.max(58, Math.min(window.innerWidth - 58, x)) + 'px';
+  div.style.top = Math.max(76, Math.min(window.innerHeight - 96, y)) + 'px';
+  $('dmg-layer').appendChild(div);
+  setTimeout(() => div.remove(), 1200);
+}
+
+function playSolo(nvId, loai) {
+  window.AmThanh.moKhoa();
+  window.AmThanh.click();
+  studioSeq++;
+  curHeroId = nvId;
+  const nv = window.NHAN_VAT.find(x => x.id === nvId) || window.NHAN_VAT[0];
+  resetArena(nv.id, nv.id === 'mage' ? 'knight' : 'mage', bossPhase);
+
+  const scope = loai === 'chien-ky' ? nv.chienKyPhamVi : loai === 'chieu-cuoi' ? nv.chieuCuoiPhamVi : 'don';
+  const ids = scope === 'toan-san' ? ['m1', 'm2', 'boss', 'm3', 'm4'] : scope === 'khuech-tan' ? ['m2', 'boss', 'm3'] : ['boss'];
+  // (Claude 16/12) cùng hệ số với engine.js: thường 1 < chiến kỹ < chiêu cuối < hợp kích
+  const L = (window.Game && window.Game.luat) || {};
+  const heSo = loai === 'chieu-cuoi' ? ((L.heSoChieuCuoi || {})[scope] || [5])[0]
+    : loai === 'chien-ky' ? ((L.heSoChienKy || {})[scope] || [2.2])[0] * (scope === 'don' && nv.chienKyLoai !== 'don' ? 0.75 : 1)
+    : loai === 'hut' ? 0 : 1;
+  const dmg = Math.round(nv.tanCong * heSo);
+  bossHpFrom = bossHp;
+  bossHpTarget = Math.max(200, bossHp - dmg);
+
+  if (loai === 'chieu-cuoi') {
+    setTimeout(() => {
+      document.body.classList.add('ult-lines');
+      setTimeout(() => document.body.classList.remove('ult-lines'), 2200);
+      showBanner(nv.chieuCuoiTen.toUpperCase(), '', 1900);
+    }, GIU_THE_MS);
+    hidePanelDuring(5400 + GIU_THE_MS);
+  } else if (loai === 'chien-ky') {
+    showBanner(nv.chienKyTen.toUpperCase(), '', 1300);
+    hidePanelDuring(2600);
+  } else {
+    hidePanelDuring(2300);
+  }
+
+  const tung = () => window.SanKhau.dienPheDanh({
+    id: 'p1', loai, phamVi: scope, mucTieu: 'boss',
+    mucTieuTrung: ids.map(id => ({ id, satThuong: id === 'boss' ? dmg : Math.round(dmg * 0.78), chinh: id === 'boss' })),
+    satThuong: dmg, phaVoSucBen: false
+  }, 1);
+  if (loai === 'chieu-cuoi') giuThe(0, false, ids, tung);   // (Claude) vào thế như trong game rồi mới tung
+  else tung();
+}
+
+// (Claude 16/12) Thế tuyệt kỹ y như trong game: máy quay sau vai, vòng ngắm trên các mục tiêu, 2,2 giây sau tự tung
+const GIU_THE_MS = 2200;
+function giuThe(heroIdx, laHopKich, ids, tung) {
+  const seq = studioSeq;
+  if (!window.SanKhau.cheDoVaoTheTuyetKy) return tung();
+  window.SanKhau.cheDoVaoTheTuyetKy(heroIdx, laHopKich, 'boss', ids);
+  setTimeout(() => { if (studioSeq === seq) tung(); }, GIU_THE_MS);
+}
+
+let studioSeq = 0;
+function playCombo(id1, id2) {
+  window.AmThanh.moKhoa();
+  window.AmThanh.click();
+  const seq = ++studioSeq;
+  const ck = window.timHopKich(id1, id2);
+  const nv1 = window.NHAN_VAT.find(x => x.id === id1);
+  const nv2 = window.NHAN_VAT.find(x => x.id === id2);
+  resetArena(id1, id2, bossPhase);
+
+  const L = (window.Game && window.Game.luat) || {};
+  const cuoi = nv => nv.tanCong * (((L.heSoChieuCuoi || {})[nv.chieuCuoiPhamVi] || [4])[0]);
+  const dmg = Math.round((cuoi(nv1) + cuoi(nv2)) * (L.heSoHopKich || 1.15) * ((ck.nhanSatThuong || 2.7) / 2.7));
+  bossHpFrom = bossHp;
+  bossHpTarget = Math.max(150, bossHp - dmg);
+
+  setTimeout(() => {
+    if (studioSeq !== seq) return;
+    document.body.classList.add('ult-lines');
+    setTimeout(() => { if (studioSeq === seq) document.body.classList.remove('ult-lines'); }, 1700);
+    showBanner(ck.ten.toUpperCase(), '', 1700);
+  }, GIU_THE_MS);
+  hidePanelDuring(6200 + GIU_THE_MS);
+
+  giuThe(0, true, ['m1', 'm2', 'boss', 'm3', 'm4'], () => window.SanKhau.dienPheDanh({
+    id: 'p1', loai: 'hop-kich', phamVi: 'toan-san', mucTieu: 'boss', hopKich: ck,
+    mucTieuTrung: ['m1', 'm2', 'boss', 'm3', 'm4'].map(id => ({ id, satThuong: id === 'boss' ? dmg : 360, chinh: id === 'boss' })),
+    satThuong: dmg, phaVoSucBen: false
+  }, 1));
+}
+
+const TEN = () => (window.Game && window.Game.luat && window.Game.luat.tenChieu) || { mot: [], ca: [], tuLuc: [], bungNo: [] };
+function trangThaiLuat(extra) {   // hiện trạng thái luật giai đoạn (đóng băng, thiêu đốt, giáp lửa, đếm ngược, đánh dấu)
+  const t = { giaiDoan: 'cau-hoi', luot: Date.now(), boss: { giaiDoan: bossPhase, giapLua: false, demNguoc: null, danhDau: null }, nguoiChoi: [{ id: 'p1', mau: 100 }, { id: 'p2', mau: 100 }] };
+  extra(t);
+  window.SanKhau._luatGiaiDoan && window.SanKhau._luatGiaiDoan.dongBo(t);
+}
+function playBossAction(kind) {
+  window.AmThanh.moKhoa();
+  window.AmThanh.click();
+  studioSeq++;
+  const gd = Math.min(2, bossPhase), ten = TEN();
+  if (kind === 'phase0') {
+    bossPhase = 0; resetArena(curHeroId, null, 0); window.SanKhau.doiGiaiDoanBoss(0, true); showBanner('BĂNG LONG', '', 2500); hidePanelDuring(2800); return;
+  }
+  if (kind === 'tu-luc' || kind === 'bung-no') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(kind === 'tu-luc' ? 3200 : 6600);
+    window.SanKhau.dienBossDanh(kind === 'tu-luc'
+      ? { kieu: 'mot', chiuThuc: 'tu-luc', tenChieu: ten.tuLuc[gd], chieuSapToi: ten.bungNo[gd], trung: [], quaiHanhDong: [] }
+      : { kieu: 'ca', chiuThuc: 'bung-no', tenChieu: ten.bungNo[gd], trung: [{ id: 'p1', matMau: 60 }, { id: 'p2', matMau: 58 }], quaiHanhDong: [] }, 1);
+    return;
+  }
+  if (kind === 'st-bang') return trangThaiLuat(t => { t.boss.giaiDoan = 0; t.nguoiChoi[0].dongBang = true; });
+  if (kind === 'st-lua') return trangThaiLuat(t => { t.boss.giaiDoan = 1; t.nguoiChoi.forEach(p => { p.biDot = true; }); t.boss.giapLua = true; });
+  if (kind === 'st-hac') return trangThaiLuat(t => { t.boss.giaiDoan = 2; t.boss.demNguoc = 2; t.boss.danhDau = 'p2'; });
+  if (kind === 'intro') {
+    resetArena(curHeroId, null, 0);
+    window.SanKhau.dongBoQuaiNho([], true);
+    showBanner('BĂNG LONG', 'Mở màn gầm rống', 3800);
+    hidePanelDuring(4200);
+    window.SanKhau.dienGioiThieu(1);
+  } else if (kind === 'can') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(2400);
+    window.SanKhau.dienBossDanh({ kieu: 'mot', chiuThuc: 'can', kieuChieu: 'can', tenChieu: ten.mot[gd], trung: [{ id: 'p1', matMau: 38, guc: false }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'bay-dam') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(2800);
+    window.SanKhau.dienBossDanh({ kieu: 'mot', chiuThuc: 'can', kieuChieu: 'bay-dam', tenChieu: gd === 0 ? 'Băng Thiên Giáng' : 'Hỏa Thiên Giáng', trung: [{ id: 'p1', matMau: 42, guc: false }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'quat-canh') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(3000);
+    window.SanKhau.dienBossDanh({ kieu: 'ca', chiuThuc: 'long-tuc', kieuChieu: 'quat-canh', tenChieu: ['Bão Cánh Băng', 'Bão Cánh Hỏa Ngục', 'Hư Không Dực Trận'][gd], trung: [{ id: 'p1', matMau: 32 }, { id: 'p2', matMau: 34 }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'ho-den') {
+    bossPhase = 2;
+    resetArena(curHeroId, null, 2);
+    hidePanelDuring(3000);
+    window.SanKhau.dienBossDanh({ kieu: 'mot', chiuThuc: 'can', kieuChieu: 'ho-den', tenChieu: 'Ảnh Lực Hố Đen', trung: [{ id: 'p1', matMau: 52, guc: false }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'quet-duoi') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(2500);
+    resetArena(curHeroId, null, 0); bossPhase = 0;
+    window.SanKhau.dienBossDanh({ kieu: 'ca', chiuThuc: 'quet-duoi', kieuChieu: 'quet-duoi', tenChieu: ten.ca[0], trung: [{ id: 'p1', matMau: 26 }, { id: 'p2', matMau: 27 }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'long-tuc') {
+    resetArena(curHeroId, null, Math.max(1, bossPhase));
+    hidePanelDuring(2800);
+    window.SanKhau.dienBossDanh({ kieu: 'ca', chiuThuc: 'long-tuc', kieuChieu: 'long-tuc', tenChieu: ten.ca[Math.max(1, gd)], trung: [{ id: 'p1', matMau: 30 }, { id: 'p2', matMau: 30 }], quaiHanhDong: [] }, 1);
+  } else if (kind === 'phase1' || kind === 'phase2') {
+    const pIdx = kind === 'phase1' ? 1 : 2;
+    bossPhase = pIdx;
+    const gd = window.BOSS_THONG_TIN.giaiDoan[pIdx];
+    $('boss-name').textContent = gd.ten.toUpperCase();
+    $('boss-hp-fill').style.background = gd.mauThanh;
+    setBossBar(bossMax, 'heal');
+    window.AmThanh.quaGiaiDoan();
+    showBanner(gd.ten.toUpperCase(), '', 3000);
+    hidePanelDuring(3200);
+    window.SanKhau.doiGiaiDoanBoss(pIdx, true);
+  } else if (kind === 'choang') {
+    resetArena(curHeroId, null, bossPhase);
+    hidePanelDuring(2000);
+    window.SanKhau._dienPhaVoSucBen(window.SanKhau._viTriMucTieu('boss').pos);
+    setTimeout(() => window.SanKhau.dienBossDanh({ kieu: 'mot', chiuThuc: 'choang', trung: [], quaiHanhDong: [] }, 1), 450);
+  } else if (kind === 'thang') {
+    resetArena(curHeroId, null, bossPhase);
+    setBossBar(0, 'hit');
+    window.AmThanh.thang();
+    showBanner('CHIẾN THẮNG', '', 3200);
+    hidePanelDuring(3500);
+    window.SanKhau.dienThang();
+  } else if (kind === 'creep-warrior') {
+    resetArena(curHeroId, null, bossPhase);
+    showBanner('CỐT KIẾM', '', 1400);
+    hidePanelDuring(2600);
+    window.SanKhau.dienBossDanh({
+      kieu: 'mot', chiuThuc: 'choang', trung: [],
+      quaiHanhDong: [
+        { id: 'm1', loai: 'warrior', mucTieuHeroId: 'p1', matMau: 12, hoiMauBoss: 0 },
+        { id: 'm4', loai: 'warrior', mucTieuHeroId: 'p2', matMau: 12, hoiMauBoss: 0 }
+      ]
+    }, 1);
+  } else if (kind === 'creep-mage') {
+    resetArena(curHeroId, null, bossPhase);
+    setBossBar(1200);
+    showBanner('CỐT PHÁP', '', 1400);
+    hidePanelDuring(2600);
+    window.SanKhau.dienBossDanh({
+      kieu: 'mot', chiuThuc: 'choang', trung: [],
+      quaiHanhDong: [
+        { id: 'm2', loai: 'mage', mucTieuHeroId: 'p1', matMau: 10, hoiMauBoss: 45 },
+        { id: 'm3', loai: 'mage', mucTieuHeroId: 'p2', matMau: 10, hoiMauBoss: 45 }
+      ]
+    }, 1);
+  } else if (kind === 'creep-explode') {
+    resetArena(curHeroId, null, bossPhase);
+    showBanner('PHẢN CHẤN', '', 1400);
+    hidePanelDuring(2000);
+    const list = FULL_CREEPS();
+    list[1].mau = 0; // giết m2
+    bossHpFrom = bossHp;
+    bossHpTarget = bossHp - 140;
+    window.SanKhau.dongBoQuaiNho(list, false);
+  } else if (kind === 'creep-spawn') {
+    window.SanKhau.dongBoQuaiNho([], true);
+    hidePanelDuring(1800);
+    setTimeout(() => window.SanKhau.dongBoQuaiNho(FULL_CREEPS(), false), 150);
+  }
+}
+
+function renderTab() {
+  const body = $('tab-body');
+  body.innerHTML = '';
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === curTab));
+
+  if (curTab === 'class') {
+    const lbl = document.createElement('div'); lbl.className = 'sec-label'; lbl.textContent = 'Chọn nhân vật';
+    body.appendChild(lbl);
+    const grid = document.createElement('div'); grid.className = 'hero-grid';
+    window.NHAN_VAT.forEach(nv => {
+      const b = document.createElement('button');
+      b.className = 'h-btn' + (nv.id === curHeroId ? ' on' : '');
+      b.style.setProperty('--c', nv.mauSac);
+      b.textContent = nv.ten;
+      b.onclick = () => { curHeroId = nv.id; resetArena(nv.id, null, bossPhase); renderTab(); };
+      grid.appendChild(b);
+    });
+    body.appendChild(grid);
+
+    const nv = window.NHAN_VAT.find(x => x.id === curHeroId) || window.NHAN_VAT[0];
+    const items = [
+      { title: 'Đánh thường', sub: 'Đơn thể (1 mục tiêu)', tag: '1x', fn: () => playSolo(nv.id, 'thuong') },
+      { title: nv.chienKyTen, sub: `Chiến kỹ · ${nv.chienKyPhamVi === 'toan-san' ? 'Đánh lan (5)' : nv.chienKyPhamVi === 'khuech-tan' ? 'Khuếch tán (3)' : 'Đơn thể'}`, tag: '-1✦', fn: () => playSolo(nv.id, 'chien-ky') },
+      { title: nv.chieuCuoiTen, sub: `Tuyệt kỹ · ${nv.chieuCuoiPhamVi === 'toan-san' ? 'Đánh lan (5)' : nv.chieuCuoiPhamVi === 'khuech-tan' ? 'Khuếch tán (3)' : 'Siêu Đơn thể'}`, tag: '3/3', fn: () => playSolo(nv.id, 'chieu-cuoi') },
+      { title: 'Đánh hụt', sub: 'Lao tới né trượt', tag: 'Hụt', fn: () => playSolo(nv.id, 'hut') }
+    ];
+    items.forEach(it => {
+      const btn = document.createElement('button');
+      btn.className = 'play-btn'; btn.style.setProperty('--c', nv.mauSac);
+      btn.innerHTML = `<div><div class="play-main">${it.title}</div><div class="play-sub">${it.sub}</div></div><span class="play-tag">${it.tag}</span>`;
+      btn.onclick = it.fn;
+      body.appendChild(btn);
+    });
+  } else if (curTab === 'combo') {
+    const nvs = window.NHAN_VAT;
+    const l1 = document.createElement('div'); l1.className = 'sec-label'; l1.textContent = '15 cặp 2 class khác nhau';
+    body.appendChild(l1);
+    let idx = 1;
+    for (let i = 0; i < nvs.length; i++) {
+      for (let j = i + 1; j < nvs.length; j++) {
+        const a = nvs[i], b = nvs[j], ck = window.timHopKich(a.id, b.id);
+        const btn = document.createElement('button');
+        btn.className = 'play-btn'; btn.style.setProperty('--c', a.mauSac);
+        btn.innerHTML = `<div><div class="play-main">${idx}. ${ck.ten}</div><div class="play-sub">${a.ten} × ${b.ten}</div></div><span class="play-tag">⚡ Xem</span>`;
+        btn.onclick = () => playCombo(a.id, b.id);
+        body.appendChild(btn);
+        idx++;
+      }
+    }
+    const l2 = document.createElement('div'); l2.className = 'sec-label'; l2.textContent = '6 cặp đồng hệ (trùng class)';
+    body.appendChild(l2);
+    nvs.forEach(a => {
+      const ck = window.timHopKich(a.id, a.id);
+      const btn = document.createElement('button');
+      btn.className = 'play-btn'; btn.style.setProperty('--c', a.mauSac);
+      btn.innerHTML = `<div><div class="play-main">${ck.ten}</div><div class="play-sub">${a.ten} × ${a.ten}</div></div><span class="play-tag">⚡ Xem</span>`;
+      btn.onclick = () => playCombo(a.id, a.id);
+      body.appendChild(btn);
+    });
+  } else {
+    const l1 = document.createElement('div'); l1.className = 'sec-label'; l1.textContent = 'Boss Băng Long (3 giai đoạn)';
+    body.appendChild(l1);
+    [
+      ['Mở màn · Băng Long Gầm', 'Cắt cảnh đầu trận', '#64d2ff', 'intro'],
+      ['Về Băng Long', 'Giai đoạn 1', '#64d2ff', 'phase0'],
+      ['Đổi dạng · Hỏa Long', 'Giai đoạn 2', '#ff7842', 'phase1'],
+      ['Đổi dạng · Hắc Long', 'Giai đoạn 3', '#c572ff', 'phase2'],
+      ['Bay Dậm Sàn (Thiên Giáng)', 'Bay vút lên trời rồi lao sầm dậm nát sàn', '#64d2ff', 'bay-dam'],
+      ['Bay Quật Cánh Nguyên Tố', 'Bay đập cánh tạo bão Băng / Lửa / Hố Đen', '#ff9a3c', 'quat-canh'],
+      ['Hắc Long · Ảnh Lực Hố Đen', 'Bay vô Hố Đen rồi tele ra đánh (Giratina!)', '#c572ff', 'ho-den'],
+      ['Cắn một bé', 'Theo giai đoạn đang chọn', '#64d2ff', 'can'],
+      ['Quật đuôi', 'Băng Long, cả hai bé', '#ff9a3c', 'quet-duoi'],
+      ['Phun lửa quét', 'Hỏa Long, Hắc Long', '#ff7842', 'long-tuc'],
+      ['Tụ lực', 'Theo giai đoạn đang chọn', '#ffe484', 'tu-luc'],
+      ['Bung chiêu khủng', 'Theo giai đoạn đang chọn', '#ff5c5c', 'bung-no'],
+      ['Trạng thái: đóng băng', 'Băng Long', '#7ae8ff', 'st-bang'],
+      ['Trạng thái: thiêu đốt, giáp lửa', 'Hỏa Long', '#ff7842', 'st-lua'],
+      ['Trạng thái: đếm ngược, đánh dấu', 'Hắc Long', '#c572ff', 'st-hac'],
+      ['Boss Vỡ Giáp & Choáng', 'Nổ Vỡ Giáp mất lượt', '#ffe484', 'choang'],
+      ['Boss Gục Ngã (Chiến thắng)', 'Hoạt cảnh kết thúc', '#5ee39a', 'thang']
+    ].forEach(([t, s, c, k]) => {
+      const btn = document.createElement('button');
+      btn.className = 'play-btn'; btn.style.setProperty('--c', c);
+      btn.innerHTML = `<div><div class="play-main">${t}</div><div class="play-sub">${s}</div></div><span class="play-tag">▶</span>`;
+      btn.onclick = () => playBossAction(k);
+      body.appendChild(btn);
+    });
+
+    const l2 = document.createElement('div'); l2.className = 'sec-label'; l2.textContent = '4 Creep (Cốt Kiếm & Cốt Pháp)';
+    body.appendChild(l2);
+    [
+      ['Cốt Kiếm · Xung Kích', 'Lao lên chém học sinh rồi bật lùi', '#ff5c8a', 'creep-warrior'],
+      ['Cốt Pháp · Hắc Cầu & Hồi máu', 'Bắn cầu phép + bơm +45 máu Boss', '#c26eff', 'creep-mage'],
+      ['Hạ Creep · Gục ngã', 'Ngã, vỡ xương, hồn bay, tan dần; nổ phản chấn -140 máu Boss', '#ffe484', 'creep-explode'],
+      ['Triệu hồi đủ 4 Creep', 'Thức dậy từ mặt đất kèm dây khiên', '#c26eff', 'creep-spawn']
+    ].forEach(([t, s, c, k]) => {
+      const btn = document.createElement('button');
+      btn.className = 'play-btn'; btn.style.setProperty('--c', c);
+      btn.innerHTML = `<div><div class="play-main">${t}</div><div class="play-sub">${s}</div></div><span class="play-tag">▶</span>`;
+      btn.onclick = () => playBossAction(k);
+      body.appendChild(btn);
+    });
+  }
+}
+
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { curTab = b.dataset.tab; renderTab(); }));
+$('btn-toggle-panel').addEventListener('click', () => $('panel').classList.toggle('collapsed'));
+$('btn-auto-hide').addEventListener('click', () => {
+  autoHide = !autoHide;
+  $('btn-auto-hide').textContent = 'Tự ẩn khi chiếu: ' + (autoHide ? 'BẬT' : 'TẮT');
+});
+$('btn-reset').addEventListener('click', () => { window.AmThanh.click(); resetArena(curHeroId, null, 0); });
+$('btn-mute').addEventListener('click', () => { window.AmThanh.moKhoa(); window.AmThanh.batTat(); $('btn-mute').textContent = window.AmThanh.dangTat() ? '🔇' : '🔊'; });
+
+async function boot() {
+  window.SanKhau.onDamagePop = popDmg;
+  window.SanKhau.onCinemaBars = on => document.body.classList.toggle('cinema', !!on);
+  window.SanKhau.onImpactFlash = (c, str) => {
+    $('impact-flash').style.opacity = String(Math.min(0.75, str || 0.45));
+    setTimeout(() => { $('impact-flash').style.opacity = '0'; }, 85);
+  };
+  window.SanKhau.onHitProgress = frac => {
+    const v = Math.round(bossHpFrom + (bossHpTarget - bossHpFrom) * Math.max(0, Math.min(1, frac)));
+    setBossBar(v, 'hit');
+  };
+  window.SanKhau.onCreepChainHit = () => setBossBar(bossHp - 140, 'hit');
+  window.SanKhau.onBossHeal = amt => setBossBar(bossHp + (amt || 45), 'heal');
+
+  await window.SanKhau.khoiTao($('scene3d'), p => { $('load-fill').style.width = Math.round(p * 100) + '%'; });
+  resetArena(curHeroId, 'mage', 0);
+  renderTab();
+  $('loading-veil').classList.add('hide');
+  setTimeout(() => $('loading-veil').remove(), 300);
+}
+boot();
+})();
+</script>
+</body>
+</html>
