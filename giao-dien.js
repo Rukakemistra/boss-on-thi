@@ -1670,8 +1670,21 @@ function renderActionDeck(t) {
   el.btnUseUlt.classList.toggle('armed', armedAction === 'chieu-cuoi');
 }
 
+function chuanHoaFirebase(t) {
+  if (!t) return;
+  if (!Array.isArray(t.nguoiChoi)) t.nguoiChoi = [];
+  if (!Array.isArray(t.quaiNho)) t.quaiNho = [];
+  if (t.bossDanh) {
+    if (!Array.isArray(t.bossDanh.trung)) t.bossDanh.trung = [];
+    if (!Array.isArray(t.bossDanh.quaiHanhDong)) t.bossDanh.quaiHanhDong = [];
+    if (!Array.isArray(t.bossDanh.dot)) t.bossDanh.dot = [];
+  }
+  if (t.pheDanh && !Array.isArray(t.pheDanh.mucTieuTrung)) t.pheDanh.mucTieuTrung = [];
+}
+
 let prevState = null;
 function renderState(t) {
+  chuanHoaFirebase(t);
   if (lastState && lastState.giaiDoan !== 'boss-danh') prevState = lastState;
   lastState = t;
   if (!t) return;
@@ -1734,6 +1747,7 @@ function renderState(t) {
 
 /* ==================== SỰ KIỆN CHUYỂN BƯỚC ==================== */
 function onStepEvent(ev, t) {
+  chuanHoaFirebase(t);
   const s = 1 / tocDo;
   if (ev.loai !== 'xuc-xac') clearDiceAnim();
   if (ev.loai !== 'chon-don') {
