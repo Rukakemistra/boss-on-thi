@@ -207,7 +207,8 @@ function DuongFirebase(cfg) {    // (Claude 16/12) nối các máy qua Firebase 
   try {
     const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg);
     const db = app.database();
-    goc = db.ref('boss-on-thi-v2/' + NGAY + '/kenh');
+    const phong = ((location.hash.match(/phong=([\w-]{1,24})/) || [])[1]) || '';   // thêm #phong=ten vào link để mở một phòng riêng, khỏi đụng phòng đang dạy
+    goc = db.ref('boss-on-thi-v2/' + NGAY + (phong ? '-' + phong : '') + '/kenh');
     db.ref('.info/connected').on('value', s => { ketNoi = !!s.val(); baoKetNoi(ketNoi); });
     db.ref('.info/serverTimeOffset').on('value', s => { lech = Number(s.val()) || 0; });
     const batDau = Date.now();
@@ -274,6 +275,10 @@ function ChuPhong(duong, tocDo, laDemo, motNguoi) {
   let S, chon = {}, kho = [], hoiLai = [], daHoi = new Set(), conMs = 0, buocKe = null, tamDung = false, songCuoi = {};
   let khienDoi = false, luotItQuai = 0, nhatKy = {}, luotBoss = 0, luotTuLucCuoi = -99, luotBossGD = 0;
   const ms = giay => giay * 1000 / tocDo;
+  // (Claude 16/12) Một phòng chỉ một màn giáo viên điều khiển: màn nào mở sau thấy màn khác đang chạy thì tự nhường, chỉ đứng xem
+  const chuId = 'h' + Math.random().toString(36).slice(2, 9), chuBd = Date.now();
+  let nhuong = false;
+  const chuKhac = {};
 
   function boss0(i) { const sb = sucBenGiaiDoan(i), m = Math.round(LUAT.giaiDoanBoss[i] * ((S && S.heSoMau) || 1)); return { giaiDoan: i, tong: LUAT.giaiDoanBoss.length, mau: m, mauToiDa: m, sucBen: sb, sucBenToiDa: sb, biChoang: false, tuLuc: false, giapLua: false, demNguoc: i === 2 ? LUAT.demNguocTanThe : null, danhDau: null }; }
   function moi() {
@@ -374,7 +379,7 @@ function ChuPhong(duong, tocDo, laDemo, motNguoi) {
     });
   }
 
-  const gui = () => { S.v++; duong.gui('trang-thai', S, true); };
+  const gui = () => { if (nhuong) return; S.v++; S.chu = { id: chuId, bd: chuBd }; S.luc = Date.now(); duong.gui('trang-thai', S, true); };
   const nguoi = id => S.nguoiChoi.find(p => p.id === id);
   const conDung = () => S.nguoiChoi.filter(p => p.mau > 0);
   const quaiSong = () => (S.quaiNho || []).filter(m => m.mau > 0);
@@ -382,7 +387,7 @@ function ChuPhong(duong, tocDo, laDemo, motNguoi) {
   function goiQuai() { S.quaiNho = LUAT.quaiNho.map(q => ({ id: q.id, loai: q.loai, ten: q.ten, mau: q.mau, mauToiDa: q.mau })); luotItQuai = 0; }
 
   setInterval(() => {                       // đồng hồ chung của trận, đứng yên khi tạm dừng
-    if (tamDung || !buocKe) return;
+    if (nhuong || tamDung || !buocKe) return;
     conMs -= 250;
     const giay = Math.max(0, Math.ceil(conMs * tocDo / 1000));
     if ((S.giaiDoan === 'cau-hoi' || S.giaiDoan === 'chon-don') && giay !== S.conLai) { S.conLai = giay; gui(); }
@@ -703,8 +708,20 @@ function ChuPhong(duong, tocDo, laDemo, motNguoi) {
   }
 
   duong.nghe((k, m) => {
+    if (k === 'trang-thai') {
+      const c = m && m.chu;
+      if (!nhuong && !laDemo && c && c.id !== chuId && Date.now() - so(m.luc) < 12000 && (so(c.bd) < chuBd || (so(c.bd) === chuBd && String(c.id) < chuId))) {
+        // chỉ nhường khi màn kia còn sống thật: thấy nó gửi thêm ít nhất một lần nữa (tab vừa tải lại thì màn cũ đã tắt, không gửi nữa)
+        const truoc = chuKhac[c.id]; chuKhac[c.id] = so(m.v);
+        if (truoc === undefined || so(m.v) <= truoc) return;
+        nhuong = true;   // màn kia mở trước và còn đang chạy: nhường cho nó
+        console.warn('Đã có màn giáo viên khác điều khiển phòng này. Màn này chỉ đứng xem.');
+      }
+      return;
+    }
+    if (nhuong) return;
     const id = chuoi(m.id, 20);
-    if (!id || k === 'trang-thai') return;
+    if (!id) return;
     if (k === 'song/' + id) { songCuoi[id] = Date.now(); return; }
     if (k === 'vao/' + id) {
       songCuoi[id] = Date.now();
