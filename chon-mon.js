@@ -1,5 +1,7 @@
 /* chon-mon.js · Claude 16/12: màn chọn môn ôn lúc mới vào, và bản riêng cho học sinh (ẩn các nút của giáo viên) */
 (function () {
+  // Calasu không muốn điện thoại rung khi bị đánh: tắt rung cho cả game
+  try { navigator.vibrate = function () { return false; }; } catch (e) {}
   const h = location.hash;
   if (h.includes('hoc-sinh')) document.body.classList.add('ban-hs');
   if (h.includes('demo')) return;                       // chơi thử: vào thẳng

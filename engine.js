@@ -207,22 +207,24 @@ function DuongFirebase(cfg) {    // (Claude 16/12) nối các máy qua Firebase 
   try {
     const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg);
     const db = app.database();
-    goc = db.ref('boss-on-thi/' + NGAY + '/kenh');
+    goc = db.ref('boss-on-thi-v2/' + NGAY + '/kenh');
     db.ref('.info/connected').on('value', s => { ketNoi = !!s.val(); baoKetNoi(ketNoi); });
     db.ref('.info/serverTimeOffset').on('value', s => { lech = Number(s.val()) || 0; });
     const batDau = Date.now();
     const nhan = snap => {
-      const v = snap.val(); if (!v || typeof v.m !== 'object') return;
+      const v = snap.val(); if (!v || typeof v.s !== 'string') return;
+      let m; try { m = JSON.parse(v.s); } catch (e) { return; }   // gửi dạng chuỗi JSON: Firebase tự bỏ mảng rỗng và giá trị null nếu gửi thẳng object
+      if (!m || typeof m !== 'object') return;
       // tin cũ từ trước lúc mở trang thì bỏ, trừ tin được giữ lại (trạng thái trận)
       if (!v.g && typeof v.t === 'number' && v.t < batDau + lech - 4000) return;
       const k = giai(snap.key);
-      nghe.forEach(f => { try { f(k, v.m); } catch (e) { console.error(e); } });
+      nghe.forEach(f => { try { f(k, m); } catch (e) { console.error(e); } });
     };
     goc.on('child_added', nhan);
     goc.on('child_changed', nhan);
   } catch (e) { console.error('Không nối được Firebase', e); }
   return {
-    gui(k, obj, giu) { if (goc) goc.child(ma(k)).set({ m: obj, g: !!giu, t: firebase.database.ServerValue.TIMESTAMP, n: Math.random() }); },
+    gui(k, obj, giu) { if (goc) goc.child(ma(k)).set({ s: JSON.stringify(obj), g: !!giu, t: firebase.database.ServerValue.TIMESTAMP, n: Math.random() }); },
     nghe(f) { nghe.push(f); },
     coMang: () => ketNoi,
     khiKetNoi(f) { baoKetNoi = f; setTimeout(() => f(ketNoi), 0); }
